@@ -106,6 +106,8 @@ def test_fetch_caches_and_identifies_itself(tmp_path, monkeypatch):
     assert seen[0].url.params["symbol"] == "SPX" and seen[0].headers["user-agent"].startswith("edge-gex-lab/")
     occ.fetch_series("SPX", client, now=now + 60)
     assert len(seen) == 1                       # reused from disk within OCC_CACHE_S
+    occ.fetch_series("SPX", client, now=now + 86400)
+    assert len(seen) == 2                       # a new New York day downloads again
 
 
 def test_fetch_rejects_a_non_series_answer(tmp_path, monkeypatch):

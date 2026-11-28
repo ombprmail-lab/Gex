@@ -519,6 +519,28 @@ export interface Study2Results {
   } | null;
 }
 
+// Study 2's primary test since amendment A1 (2026-11-28): trend efficiency against the 10:00 GEX tilt (net / gross).
+export interface Study2Tilt {
+  role: "primary";
+  amendment: string;
+  amended_at: string;
+  measure: string;
+  expected_slope: "negative" | "positive";
+  sessions: number;
+  gate: number;
+  passed: boolean;
+  results: {
+    sessions: number;
+    slope: number | null;
+    ci90: [number, number] | null;
+    tilt_min: number;
+    tilt_max: number;
+    oos: Study2Results["oos"];
+    lead: string;
+    method: string;
+  } | null;
+}
+
 export interface Scorecard {
   /** capture_gate: the gate new captures are judged by; capture_gates: text of each gate by version. */
   protocol: {
@@ -551,6 +573,8 @@ export interface Scorecard {
     excluded_neutral?: number;
     passed: boolean;
     results: Study2Results | null;
+    role?: "secondary";
+    tilt?: Study2Tilt;
   };
   lead: string;
   notes?: string[];

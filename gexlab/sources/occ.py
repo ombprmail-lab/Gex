@@ -18,6 +18,7 @@ it is). Any failure leaves the chain on Alpaca OI with the reason; this module n
 """
 from __future__ import annotations
 
+import os
 import threading
 import time as _time
 from datetime import datetime, timezone
@@ -76,7 +77,7 @@ def fetch_series(ticker: str, client: httpx.Client | None = None, now: float | N
         if path.is_file():
             mtime = path.stat().st_mtime
             same_day = (datetime.fromtimestamp(mtime, NY).date() == datetime.fromtimestamp(now, NY).date())
-            if now - mtime < config.OCC_CACHE_S and same_day:
+            if 0 <= now - mtime < config.OCC_CACHE_S and same_day:
                 return path.read_text(encoding="utf-8"), datetime.fromtimestamp(mtime, UTC)
         if now - _FAILED.get(ticker, 0.0) < config.OCC_FAIL_COOLDOWN_S:
             raise RuntimeError("OCC failed moments ago; waiting before asking again")
@@ -102,6 +103,7 @@ def fetch_series(ticker: str, client: httpx.Client | None = None, now: float | N
         tmp = path.with_suffix(".tmp")
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(path)
+        os.utime(path, (now, now))      # the cache age is judged on the same clock as `now` (an injected one in tests)
         return text, datetime.fromtimestamp(now, UTC)
 
 
