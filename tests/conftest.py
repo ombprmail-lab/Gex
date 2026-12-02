@@ -18,6 +18,21 @@ def _no_update_check(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_schwab(monkeypatch, tmp_path):
+    """Tests never see your Schwab keys or sign-in: keys come only from what a test sets, and the sign-in file is
+    a fresh path under tmp_path."""
+    from gexlab.sources import schwab
+    for k in ("SCHWAB_APP_KEY", "SCHWAB_APP_SECRET", "SCHWAB_CALLBACK_URL", "SCHWAB_ENV_FILE"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("SCHWAB_TOKENS_DB", str(tmp_path / "schwab_tokens.db"))
+    monkeypatch.setattr(schwab, "PROJECT_ENV", tmp_path / "no_project.env")
+    monkeypatch.setattr(gconfig, "SOURCE_PREFS_FILE", tmp_path / "source_prefs.json")
+    monkeypatch.setattr(schwab, "_STATE", {"client": None, "client_key": None, "last_error": None,
+                                           "last_ok": None})
+    monkeypatch.setattr(schwab, "_FAILS", {})
+
+
+@pytest.fixture(autouse=True)
 def _index_source(request, monkeypatch):
     """Most tests were written when SPX came from Cboe and test that path with SPX payloads. They keep it.
     Tests marked `alpaca_index` run with SPX on Alpaca (config.ALPACA_INDEX, the default since 2026-11-20)."""

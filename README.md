@@ -19,11 +19,11 @@ see where option gamma sits without paying for a GEX service.
 - **Market data you control.** Your own Alpaca keys (the free plan works). REST only, rate capped.
 - **Free and MIT licensed.** No paid tier.
 
-> **Nov 20, 2026: Cboe now blocks apps from its free delayed quotes.** SPX comes from Alpaca since
-> v1.3.0 (live, from your keys). NDX has no other free source, so its map is unavailable; QQQ tracks the
-> same index. The Futures view works for SPX and SPY (/ES) and is unavailable for NDX and QQQ (/NQ).
-> Open interest now comes straight from OCC, the clearing house (v1.3.1, fixed for SPY and QQQ in v1.3.2).
-> See [SPX on Alpaca](#spx-on-alpaca).
+> **New in v1.4.0: an optional Schwab source.** With a Schwab brokerage account and a free Schwab
+> developer app, SPX and NDX come from Schwab in real time, and NDX (map and /NQ Futures view) works again.
+> Without Schwab nothing changes: SPX comes from Alpaca, open interest from OCC. Cboe has blocked apps from
+> its free delayed quotes since Nov 20, 2026, so without Schwab NDX stays unavailable; QQQ tracks the same
+> index. See [Data sources](#data-sources).
 
 **[Quick start](#quick-start)** · **[Releases](https://github.com/simonro/Edge-GEX-Lab/releases)** · **[Privacy](#privacy-and-your-data)**
 
@@ -46,6 +46,9 @@ listens on `127.0.0.1` only.
 ### What stays local
 
 - Your Alpaca keys, in `.env` next to this README. They are read, never copied or logged.
+- Optional Schwab keys, in the same `.env`, and the Schwab sign-in in `~/.schwabdev/edge-gex-lab.db`
+  (or, when the keys come from Edge Trader's `.env` through `SCHWAB_ENV_FILE`, the sign-in that app already
+  keeps in `~/.schwabdev/tokens.db`; `SCHWAB_TOKENS_DB` moves it).
 - Small caches (option chains, the exchange calendar, daily volume) in `data/`, which is not part of
   the repo.
 
@@ -61,9 +64,14 @@ you open and the app's name and version. Downloaded at most once per ticker per 
 allow no commercial use; you download it yourself, for personal research. If OCC is unavailable the
 map falls back to Alpaca open interest and says so.
 
-**Cboe delayed quotes** (public, no account): the NDX option chain, from `cdn.cboe.com`. It receives the
-ticker you open. Since Nov 20, 2026 Cboe answers these requests with a block page, so NDX is
-unavailable. The app does not try to get around the block. Cboe's site terms restrict automated use of these pages: you fetch them yourself, for
+**Schwab** (optional, your account, REST only): only when you set Schwab keys and sign in. Real-time
+SPX and NDX option chains from `api.schwabapi.com`, plus the sign-in itself. It receives your app key,
+your sign-in and the index you open. The app reads market data only: it calls no account or trading
+endpoint and never opens Schwab's streamer.
+
+**Cboe delayed quotes** (public, no account): the NDX option chain when Schwab is not connected, from
+`cdn.cboe.com`. It receives the ticker you open. Since Nov 20, 2026 Cboe answers these requests with a
+block page, so NDX needs Schwab. The app does not try to get around the block. Cboe's site terms restrict automated use of these pages: you fetch them yourself, for
 personal research, at your own risk. Do not redistribute the data.
 
 **Your local `claude` CLI** (optional): only when you press "Explain this map". It receives the
@@ -177,6 +185,11 @@ Privacy above), linking to its release notes.
 | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` | Every map: SPY, QQQ, SPX and stocks (Alpaca quotes, spot and volume). |
 | `ALPACA_MODE` | `paper` (default) or `live`: which Alpaca account the keys belong to. Market data is the same. |
 | `ALPACA_ENV_FILE` (environment variable, not `.env`) | Optional path to a `.env` file somewhere else that already holds your Alpaca keys, used instead of the `.env` next to this README. Keys set directly as environment variables win over both. |
+| `SCHWAB_APP_KEY`, `SCHWAB_APP_SECRET`, `SCHWAB_CALLBACK_URL` | Optional: real-time SPX and NDX from Schwab (see [Data sources](#data-sources)). The callback must match your Schwab app exactly, `https://127.0.0.1` by default. |
+| `SCHWAB_ENV_FILE` (`.env` or environment variable) | Optional path to another app's `.env` that already holds Schwab keys (Edge Trader for Schwab's, for example). Used only when this `.env` sets no `SCHWAB_APP_KEY`; then the keys, callback and sign-in file all come from that file (or environment variables), never from this `.env`. |
+| `SCHWAB_TOKENS_DB` (`.env` or environment variable) | Where the Schwab sign-in lives. Default: `~/.schwabdev/edge-gex-lab.db` for keys set here, or `~/.schwabdev/tokens.db` (shared with Edge Trader) for keys from `SCHWAB_ENV_FILE`. With shared keys, set it in that app's `.env` or as an environment variable. Two different Schwab apps must never share one file: a sign-in replaces the file's only entry. |
+| `GEXLAB_SCHWAB` (environment variable, not `.env`) | `0` turns the Schwab source off even when keys are set. |
+| `GEXLAB_SCHWAB_TICKERS` (environment variable, not `.env`) | Which indexes the live map takes from Schwab, `SPX,NDX` by default (indexes only). |
 | `GEXLAB_PORT` (environment variable, not `.env`) | Port for `launch.bat` and the web dev server's proxy, 8240 by default. Example: `set GEXLAB_PORT=8250` then `launch.bat`. For the manual start, pass the same number to `--port`. |
 | `GEXLAB_NO_BROWSER` (environment variable, not `.env`) | `1` stops `launch.bat` from opening your browser. |
 | `GEXLAB_NO_UPDATE_CHECK` (environment variable, not `.env`) | `1` turns off the once-a-day check for a new release on GitHub. |
@@ -205,6 +218,57 @@ Privacy above), linking to its release notes.
 - **Valuation clock.** Time to expiry is measured from the quote time, and from the session close when
   the market is shut, so a weekend map is not distorted.
 
+## Data sources
+
+Click **Data sources** in the top bar to see which source serves each ticker right now, what each
+source unlocks, whether it is connected, and how to connect it.
+
+| Source | You need | Unlocks | Delay | Cost |
+|---|---|---|---|---|
+| Alpaca (required) | A free Alpaca account and its API keys | SPY, QQQ, stocks, SPX | 15 min on the free plan, real time on OPRA | Free, OPRA plan paid |
+| Schwab (optional) | A Schwab brokerage account and a Schwab developer app | Real-time SPX and NDX | Real time | Free with the account |
+| OCC (automatic) | Nothing | Open interest for Alpaca chains | Prior session | Free |
+| Cboe (automatic) | Nothing | NDX when Schwab is off (blocked since Nov 20, 2026) | About 15 min | Free |
+
+The live map uses Schwab for SPX and NDX whenever it is connected, and falls back to Alpaca (SPX) or Cboe
+(NDX) when it is not, saying so on the map. SPX has two working sources, so its row in the panel has a
+picker: **Auto** (Schwab while connected, the default), **Schwab** or **Alpaca**. The lab saves the choice,
+and the map switches at once.
+
+### Connect Schwab (optional)
+
+1. At [developer.schwab.com](https://developer.schwab.com) (a separate login from your brokerage account),
+   create an app with the **Market Data Production** product and the callback URL `https://127.0.0.1`.
+2. Wait until its status reads **Ready For Use**. "Approved - Pending" is not enough, and this can take a
+   few days.
+3. Put the app key and secret in `.env` as `SCHWAB_APP_KEY` and `SCHWAB_APP_SECRET`, then restart the lab.
+4. Open **Data sources**, click **Open Schwab sign-in**, sign in and approve the app. Schwab then sends the
+   tab to an address that does not load. That is expected: copy the whole address and paste it into the
+   panel within about 30 seconds.
+
+Schwab asks for this sign-in again every 7 days. Two days before it ends, the Data sources badge turns
+amber and a banner offers the sign-in; until you renew, SPX and NDX use the fallback sources. For safety
+the sign-in works only from the computer that runs the lab; on a headless server, reach the lab through
+an SSH tunnel.
+
+Already use Edge Trader for Schwab? Set `SCHWAB_ENV_FILE` to its `.env` and both apps share one Schwab app
+and one weekly sign-in. Schwab chains include their own open interest: on Nov 30, 2026 it matched OCC's
+file on every one of 3,946 SPX and 4,552 NDX contracts, and the SPX walls matched the Alpaca map. NDX
+open interest is thin near the money (tens of contracts per strike), so a single large position can set
+its walls; QQQ carries most of the Nasdaq 100's option gamma.
+
+The Schwab sign-in and API calls are built on [Schwabdev](https://github.com/tylerebowers/Schwabdev) (MIT).
+The recorder and the studies never use Schwab: their sources stay fixed whatever you connect.
+
+## thinkorswim levels (TOS button)
+
+The **TOS** button next to Index / Futures copies a thinkScript study with today's 0DTE call wall, put
+wall and gamma flip. In thinkorswim open Studies, Edit studies, Create, paste it over the template, name
+it and click OK. During market hours the lab logs each level whenever it changes, so the study shows where
+each level started (cyan) and every move after that (call wall green, put wall magenta, flip yellow).
+thinkorswim cannot read outside data, so the lines do not move by themselves: click TOS again and paste
+over the study to update it. With the Futures view on, the levels come in /ES or /NQ prices.
+
 ## SPX on Alpaca
 
 Until Nov 19, 2026 SPX and NDX came from Cboe's free delayed quotes. Cboe now blocks apps from that feed,
@@ -218,7 +282,8 @@ SPXW weeklies) with the same OCC open interest: 14 of 14 contracts checked match
   quote mid. Checked against OPRA over 4 rounds on Nov 20, 2026: the same call and put walls every
   round, net GEX within 3.5% and spot within 1.5 points. The free feed's quotes are widened, so trust
   the walls and the gamma sign more than the exact bar sizes.
-- **NDX** is not on Alpaca, so its map shows that Cboe blocks it. QQQ tracks the same index.
+- **NDX** is not on Alpaca. Connect Schwab for a real-time NDX map; without it the map shows that Cboe
+  blocks NDX. QQQ tracks the same index.
 - **Keys.** SPX now needs your Alpaca keys, like every other map.
 
 ## Futures view

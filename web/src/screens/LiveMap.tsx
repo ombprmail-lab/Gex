@@ -4,6 +4,7 @@ import type { Dex, Expiration, FuturesView, GexMap, Magnitude, SearchHit, VolDri
 import GexProfile, { type ProfileLevels } from "../components/GexProfile";
 import GuidancePanel from "../components/GuidancePanel";
 import { Drawer, ErrorState, Icon, Lead, Panel, Seg, Skeleton, usePresent, useTopMeta } from "../components/ui";
+import { SOURCE_CHANGED_EVENT, openSources } from "../components/DataSources";
 import { GEX_UNITS, dayFull, dayShort, distText, gex, int, nyDay, nyTime, nyToday, pct, price, px, signed as signedNum, spotRef, strike } from "../lib/format";
 import { CURRENT_GATE, gateMin } from "../lib/gate";
 import FuturesPanel from "../components/FuturesPanel";
@@ -77,6 +78,8 @@ function oiSourceText(m: GexMap): string {
   const o = m.oi_source;
   if (!o || !o.label) return "Synthetic fixture.";
   const alp = o.alpaca_oi_date ? dayShort(o.alpaca_oi_date) : null;
+  if (o.kind === "schwab")
+    return `${o.label}. The whole chain comes from Schwab in one request: quotes, spot, IV and open interest. Schwab prints no OI date; open interest changes once a day, so it is dated the session before today. Schwab's open interest matched OCC's file on every contract when this source was tested.`;
   if (o.kind === "occ") {
     const head = `${o.label}. Quotes, spot and IV come from Alpaca; open interest comes from OCC, the options clearing house, joined by OCC symbol (${o.matched ?? "?"} of ${o.total ?? "?"} contracts).`;
     if (o.basis === "matches_alpaca") return `${head} OCC's numbers match Alpaca's, so they carry Alpaca's date${alp ? ` (${alp})` : ""}.`;
@@ -90,6 +93,34 @@ function oiSourceText(m: GexMap): string {
     return `${head} Cboe publishes no OI date; its numbers differ from Alpaca's${alp ? ` (dated ${alp})` : ""}, so it is read as the newer file and dated the most recent completed session before the payload's day.`;
   }
   return `${o.label}. Open interest from Alpaca's contracts endpoint, with the date Alpaca reports.${o.fallback_reason ? ` The fresher open interest file was not used: ${o.fallback_reason}.` : ""}`;
+}
+
+/** Copies today's 0DTE call wall, put wall and flip as a thinkorswim study (Futures view on: /ES or /MNQ prices). */
+function TosCopy({ ticker, target }: { ticker: string; target: "index" | "futures" }) {
+  const [state, setState] = useState<{ kind: "idle" | "busy" | "ok" | "err"; text?: string }>({ kind: "idle" });
+  const copy = async () => {
+    setState({ kind: "busy" });
+    try {
+      const r = await api.tos(ticker, target);
+      await navigator.clipboard.writeText(r.script);
+      setState({ kind: "ok", text: `Copied ${r.positions} position${r.positions === 1 ? "" : "s"}${r.contract ? ` as ${r.contract}` : ""}. In thinkorswim: Studies, Edit studies, Create, paste over the code, OK.` });
+    } catch (e) {
+      setState({ kind: "err", text: e instanceof Error ? e.message : String(e) });
+    }
+    window.setTimeout(() => setState({ kind: "idle" }), 8000);
+  };
+  const label = state.kind === "busy" ? "Copying" : state.kind === "ok" ? "Copied" : state.kind === "err" ? "Copy failed" : "TOS";
+  return (
+    <button
+      type="button"
+      className={`tos-btn${state.kind === "ok" ? " ok" : state.kind === "err" ? " err" : ""}`}
+      onClick={copy}
+      disabled={state.kind === "busy"}
+      title={state.text ?? `Copy today's 0DTE call wall, put wall and gamma flip as a thinkorswim study${target === "futures" ? " in futures prices" : ""}. thinkScript cannot read outside data, so copy again to update.`}
+    >
+      {label}
+    </button>
+  );
 }
 
 // Index or Futures prices: remembered per browser. Storage can be blocked, so every access is guarded.
@@ -219,6 +250,15 @@ export default function LiveMap({ initialTicker, onTicker }: { initialTicker: st
     exps.reload();
     map.reload();
   };
+  // A source picked in Data sources for this ticker: refresh now instead of at the next 60 s tick.
+  const reloadMap = map.reload;
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === ticker) reloadMap();
+    };
+    window.addEventListener(SOURCE_CHANGED_EVENT, on);
+    return () => window.removeEventListener(SOURCE_CHANGED_EVENT, on);
+  }, [ticker, reloadMap]);
 
   // default range: the widest of 2/5/10% that keeps the ladder under ~80 strikes (~45 in Present
   // mode, so each bar stays thick enough to read on a phone)
@@ -511,6 +551,7 @@ export default function LiveMap({ initialTicker, onTicker }: { initialTicker: st
             },
           ]}
         />
+        <TosCopy ticker={ticker} target={futOn ? "futures" : "index"} />
         <div className="refresh">
           <Countdown remaining={remaining} paused={paused} frac={fetchedAt ? Math.min(1, elapsed / REFRESH_S) : 0} loading={map.loading} />
           <button type="button" className="icon-btn" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Resume auto refresh" : "Pause auto refresh"} title={paused ? "Resume" : "Pause"}>
@@ -558,7 +599,17 @@ export default function LiveMap({ initialTicker, onTicker }: { initialTicker: st
       )}
 
       {fatal ? (
-        <ErrorState error={fatal} onRetry={retryAll} what={`the ${ticker} map`} />
+        <>
+          <ErrorState error={fatal} onRetry={retryAll} what={`the ${ticker} map`} />
+          {(ticker === "SPX" || ticker === "NDX") && (
+            <p className="source-hint">
+              {ticker} can also come from Schwab, in real time, if you have a Schwab account.{" "}
+              <button type="button" className="linkish" onClick={openSources}>
+                Open Data sources
+              </button>
+            </p>
+          )}
+        </>
       ) : noExpiries ? (
         <div className="state">
           <span className="kicker">No chain</span>

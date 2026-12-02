@@ -1,4 +1,5 @@
 import type {
+  DataSources,
   CaptureRow,
   Expirations,
   FuturesView,
@@ -10,6 +11,7 @@ import type {
   Scorecard,
   SearchHit,
   Tickers,
+  TosScript,
   UpdateInfo,
 } from "./types";
 
@@ -66,6 +68,12 @@ const q = (params: Record<string, string | number | boolean | undefined>) =>
 export const api = {
   health: () => http<Health>("/api/health"),
   update: () => http<UpdateInfo>("/api/update"),
+  sources: () => http<DataSources>("/api/sources"),
+  setSourcePref: (ticker: string, source: string) =>
+    http<DataSources>("/api/sources/pref", { method: "POST", body: JSON.stringify({ ticker, source }) }),
+  schwabLoginUrl: () => http<{ url: string }>("/api/sources/schwab/login"),
+  schwabLogin: (url: string) =>
+    http<DataSources>("/api/sources/schwab/login", { method: "POST", body: JSON.stringify({ url }) }),
   tickers: () => http<Tickers>("/api/tickers"),
   search: (term: string) => http<SearchHit[]>(`/api/search?${q({ q: term })}`),
   expirations: (ticker: string) => http<Expirations>(`/api/expirations?${q({ ticker })}`),
@@ -80,4 +88,5 @@ export const api = {
   futures: (ticker: string, o: { overridePrice?: number; overrideBasis?: number } = {}) =>
     http<FuturesView>(`/api/futures?${q({ ticker, override_price: o.overridePrice, override_basis: o.overrideBasis })}`),
   replayDates: (ticker: string) => http<ReplayDates>(`/api/replay/dates?${q({ ticker })}`),
+  tos: (ticker: string, target: "index" | "futures") => http<TosScript>(`/api/tos?${q({ ticker, target })}`),
 };

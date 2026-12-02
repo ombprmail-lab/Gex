@@ -1,7 +1,30 @@
 // Typed shapes for the Edge GEX Lab API, contract v1.
 // Times are ISO 8601 UTC strings. GEX values are dollars of delta change per 1% move.
 
-export type FeedKind = "opra" | "indicative" | "cboe_delayed" | "demo";
+export type FeedKind = "opra" | "indicative" | "cboe_delayed" | "schwab" | "demo";
+
+// Data sources panel (GET /api/sources). state: connected | expiring (Schwab, under 2 days of sign-in left) |
+// signed_out | no_keys | not_installed | off | error | standby | cooling (Cboe) | unused | demo.
+export type SourceId = "alpaca" | "schwab" | "cboe" | "occ";
+export interface DataSource {
+  id: SourceId;
+  name: string;
+  required: boolean;
+  state: string;
+  tickers: string[];
+  delay: string;
+  detail: string;
+  setup: string;
+  hours_left?: number | null;
+  last_error?: string | null;
+}
+export interface DataSources {
+  sources: DataSource[];
+  routes: Record<string, SourceId | "demo" | null>; // which source each pinned ticker uses right now
+  // tickers whose source can be picked (SPX: auto, schwab, alpaca), with the saved choice; empty in demo mode
+  choices?: Record<string, { value: "auto" | SourceId; options: ("auto" | SourceId)[] }>;
+  schwab_signin: { available: boolean; local_only: boolean };
+}
 export type Regime = "positive" | "negative" | "neutral";
 export type CaptureStatus = "eligible" | "late" | "invalid" | "missed" | "future";
 
@@ -199,7 +222,7 @@ export interface Dex {
 }
 
 export interface OiSource {
-  kind: "occ" | "cboe" | "alpaca" | null;
+  kind: "occ" | "cboe" | "alpaca" | "schwab" | null;
   label: string | null;
   /** inferred: Cboe date inferred as the prior session; matches_alpaca: Cboe numbers equal Alpaca's dated OI; reported: Alpaca. */
   basis: "inferred" | "matches_alpaca" | "reported" | null;
@@ -519,6 +542,28 @@ export interface Study2Results {
   } | null;
 }
 
+// Study 2's primary test since amendment A1 (2026-11-28): trend efficiency against the 10:00 GEX tilt (net / gross).
+export interface Study2Tilt {
+  role: "primary";
+  amendment: string;
+  amended_at: string;
+  measure: string;
+  expected_slope: "negative" | "positive";
+  sessions: number;
+  gate: number;
+  passed: boolean;
+  results: {
+    sessions: number;
+    slope: number | null;
+    ci90: [number, number] | null;
+    tilt_min: number;
+    tilt_max: number;
+    oos: Study2Results["oos"];
+    lead: string;
+    method: string;
+  } | null;
+}
+
 export interface Scorecard {
   /** capture_gate: the gate new captures are judged by; capture_gates: text of each gate by version. */
   protocol: {
@@ -551,9 +596,23 @@ export interface Scorecard {
     excluded_neutral?: number;
     passed: boolean;
     results: Study2Results | null;
+    role?: "secondary";
+    tilt?: Study2Tilt;
   };
   lead: string;
   notes?: string[];
+}
+
+// ---------- GET /api/tos: the day's 0DTE walls and flip as a thinkScript study (display only) ----------
+export interface TosScript {
+  ticker: string;
+  target: "index" | "futures";
+  contract: string | null;
+  date: string;
+  /** level positions logged today (one when the market is closed) */
+  positions: number;
+  first_at: string | null;
+  script: string;
 }
 
 // ---------- GET /api/futures: the Futures view conversion (display only; the map is unchanged) ----------
@@ -589,7 +648,7 @@ export interface FuturesParity {
   spread: number | null;
   option_root: string;
   /** alpaca: live parity spot and Alpaca quotes (SPX since 2026-11-20); cboe: the delayed Cboe file. */
-  source?: "alpaca" | "cboe";
+  source?: "alpaca" | "cboe" | "schwab";
   option_expiry: string | null;
   settlement: "AM";
   as_of: string | null;
@@ -609,7 +668,7 @@ export interface FuturesRatio {
 export interface FuturesOverride {
   price: number;
   index_value: number;
-  index_source: "live_etf_ratio" | "cboe_delayed" | "demo";
+  index_source: "live_etf_ratio" | "cboe_delayed" | "alpaca_parity" | "schwab" | "demo";
   index_time: string | null;
   delayed: boolean;
   basis: number;
